@@ -81,6 +81,7 @@ func GetResponseBody(w *httptest.ResponseRecorder, v interface{}) {
 }
 
 func (suite *AccountHandlerTestSuite) TestCreateAccount_Success() {
+	//arrange
 	request := MockCreateAccountRequest()
 	suite.mockCurrencyClient.EXPECT().IsValidCurrency(gomock.Any(), request.Currency).Return(true, nil)
 	suite.mockAccountRepo.EXPECT().GetAccountByAccountNo(gomock.Any(), request.AccountNo).Return(nil, fmt.Errorf("account not found"))
@@ -90,98 +91,109 @@ func (suite *AccountHandlerTestSuite) TestCreateAccount_Success() {
 	httpReq.Header.Set("Content-Type", "application/json")
 	c, w := NewTestContext(httpReq, nil)
 
+	//act
 	suite.accountHandler.CreateAccount(c)
+
+	//assert
 	assert.Equal(suite.T(), http.StatusCreated, w.Code)
 
 	var responseWrapper struct {
 		Data models.AccountResponse `json:"data"`
 	}
+
 	GetResponseBody(w, &responseWrapper)
 	assert.Equal(suite.T(), request.AccountNo, responseWrapper.Data.AccountNo)
 	assert.Equal(suite.T(), request.HolderName, responseWrapper.Data.HolderName)
 }
 
 func (suite *AccountHandlerTestSuite) TestCreateAccount_ValidationFailure() {
+	//arrange
 	request := &models.CreateAccountRequest{}
-
 	httpReq, _ := NewTestRequest(http.MethodPost, "/api/v1/accounts", request)
 	httpReq.Header.Set("Content-Type", "application/json")
 	c, w := NewTestContext(httpReq, nil)
 
+	//act
 	suite.accountHandler.CreateAccount(c)
+
+	//assert
+	assert.Equal(suite.T(), http.StatusBadRequest, w.Code)
 	var responseWrapper struct {
 		Error string `json:"error"`
 	}
-
 	GetResponseBody(w, &responseWrapper)
-	assert.Equal(suite.T(), http.StatusBadRequest, w.Code)
 	assert.Contains(suite.T(), responseWrapper.Error, "Field validation")
 }
 
 func (suite *AccountHandlerTestSuite) TestCreateAccount_AccountAlreadyExists() {
+	//arrange
 	request := MockCreateAccountRequest()
-
 	existingAccount := &models.Account{
 		AccountNo: "ACC001",
 		ID:        primitive.NewObjectID(),
 	}
-
 	suite.mockCurrencyClient.EXPECT().IsValidCurrency(gomock.Any(), request.Currency).Return(true, nil)
 	suite.mockAccountRepo.EXPECT().GetAccountByAccountNo(gomock.Any(), request.AccountNo).Return(existingAccount, nil)
 	httpReq, _ := NewTestRequest(http.MethodPost, "/api/v1/accounts", request)
 	c, w := NewTestContext(httpReq, nil)
 
+	//act
 	suite.accountHandler.CreateAccount(c)
+
+	//assert
+	assert.Equal(suite.T(), http.StatusBadRequest, w.Code)
 	var responseWrapper struct {
 		Error string `json:"error"`
 	}
-
 	GetResponseBody(w, &responseWrapper)
-	assert.Equal(suite.T(), http.StatusBadRequest, w.Code)
 	assert.Equal(suite.T(), "account with number already exists", responseWrapper.Error)
 }
 
 func (suite *AccountHandlerTestSuite) TestGetAccount_Success() {
+	//arrange
 	account := models.Account{
 		AccountNo: "ACC001",
 		ID:        primitive.NewObjectID(),
 	}
-
 	suite.mockAccountRepo.EXPECT().GetAccountByID(gomock.Any(), account.ID).Return(&account, nil)
-
 	url := fmt.Sprintf("/api/v1/accounts/%s", account.ID.Hex())
 	httpReq, _ := NewTestRequest(http.MethodGet, url, nil)
 	c, w := NewTestContext(httpReq, gin.Params{{Key: "id", Value: account.ID.Hex()}})
 
+	//act
 	suite.accountHandler.GetAccount(c)
 
+	//assert
+	assert.Equal(suite.T(), http.StatusOK, w.Code)
 	var response struct {
 		Data models.AccountResponse `json:"data"`
 	}
-
 	GetResponseBody(w, &response)
 	assert.Equal(suite.T(), account.AccountNo, response.Data.AccountNo)
 }
 
 func (suite *AccountHandlerTestSuite) TestGetAccount_Failure() {
+	//arrange
 	accountId := primitive.NewObjectID()
 	suite.mockAccountRepo.EXPECT().GetAccountByID(gomock.Any(), accountId).Return(nil, fmt.Errorf("db error"))
-
 	url := fmt.Sprintf("/api/v1/accounts/%s", accountId.Hex())
 	httpReq, _ := NewTestRequest(http.MethodGet, url, nil)
 	c, w := NewTestContext(httpReq, gin.Params{{Key: "id", Value: accountId.Hex()}})
 
+	//act
 	suite.accountHandler.GetAccount(c)
 
+	//assert
+	assert.Equal(suite.T(), http.StatusNotFound, w.Code)
 	var response struct {
 		Error string `json:"error"`
 	}
-
 	GetResponseBody(w, &response)
 	assert.Equal(suite.T(), "failed to get account: db error", response.Error)
 }
 
 func (suite *AccountHandlerTestSuite) TestGetAllAccounts_Success() {
+	//arrange
 	accounts := []models.Account{
 		{
 			AccountNo: "ACC001",
@@ -192,13 +204,15 @@ func (suite *AccountHandlerTestSuite) TestGetAllAccounts_Success() {
 			ID:        primitive.NewObjectID(),
 		},
 	}
-
 	suite.mockAccountRepo.EXPECT().GetAllAccounts(gomock.Any()).Return(accounts, nil)
-
 	httpReq, _ := NewTestRequest(http.MethodGet, "/api/v1/accounts", nil)
 	c, w := NewTestContext(httpReq, nil)
+
+	//act
 	suite.accountHandler.GetAllAccounts(c)
 
+	//assert
+	assert.Equal(suite.T(), http.StatusOK, w.Code)
 	var response struct {
 		Data []models.AccountResponse `json:"data"`
 	}
@@ -208,17 +222,19 @@ func (suite *AccountHandlerTestSuite) TestGetAllAccounts_Success() {
 }
 
 func (suite *AccountHandlerTestSuite) TestGetAllAccounts_Failure() {
-
+	//arrange
 	suite.mockAccountRepo.EXPECT().GetAllAccounts(gomock.Any()).Return(nil, fmt.Errorf("db error"))
-
 	httpReq, _ := NewTestRequest(http.MethodGet, "/api/v1/accounts", nil)
 	c, w := NewTestContext(httpReq, nil)
+
+	//act
 	suite.accountHandler.GetAllAccounts(c)
 
+	//assert
+	assert.Equal(suite.T(), http.StatusInternalServerError, w.Code)
 	var response struct {
 		Error string `json:"error"`
 	}
-
 	GetResponseBody(w, &response)
 	assert.Equal(suite.T(), "failed to get all accounts: db error", response.Error)
 }
@@ -248,11 +264,9 @@ func (suite *AccountHandlerTestSuite) TestUpdateAccount_Success() {
 
 	//assert
 	assert.Equal(suite.T(), http.StatusOK, w.Code)
-
 	var response struct {
 		Data models.AccountResponse `json:"data"`
 	}
-
 	GetResponseBody(w, &response)
 	assert.Equal(suite.T(), request.HolderName, response.Data.HolderName)
 }
@@ -317,36 +331,36 @@ func (suite *AccountHandlerTestSuite) TestUpdateAccount_InternalServerError() {
 }
 
 func (suite *AccountHandlerTestSuite) TestDeleteAccount_Success() {
+	//arrange
 	accountId := primitive.NewObjectID()
-
 	suite.mockAccountRepo.EXPECT().DeleteAccount(gomock.Any(), accountId).Return(nil)
-
 	url := fmt.Sprintf("/api/v1/accounts/%s", accountId.Hex())
 	httpReq, _ := NewTestRequest(http.MethodDelete, url, nil)
 	c, w := NewTestContext(httpReq, gin.Params{{Key: "id", Value: accountId.Hex()}})
 
+	//act
 	suite.accountHandler.DeleteAccount(c)
 
+	//assert
 	assert.Equal(suite.T(), http.StatusNoContent, w.Code)
 }
 
 func (suite *AccountHandlerTestSuite) TestDeleteAccount_Failure() {
+	//arrange
 	accountId := primitive.NewObjectID()
-
 	suite.mockAccountRepo.EXPECT().DeleteAccount(gomock.Any(), accountId).Return(fmt.Errorf("db error"))
-
 	url := fmt.Sprintf("/api/v1/accounts/%s", accountId.Hex())
 	httpReq, _ := NewTestRequest(http.MethodDelete, url, nil)
 	c, w := NewTestContext(httpReq, gin.Params{{Key: "id", Value: accountId.Hex()}})
 
+	//act
 	suite.accountHandler.DeleteAccount(c)
 
+	//assert
+	assert.Equal(suite.T(), http.StatusInternalServerError, w.Code)
 	var response struct {
 		Error string `json:"error"`
 	}
-
 	GetResponseBody(w, &response)
-
-	assert.Equal(suite.T(), http.StatusInternalServerError, w.Code)
 	assert.Equal(suite.T(), "failed to delete account: db error", response.Error)
 }
