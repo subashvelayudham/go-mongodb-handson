@@ -7,6 +7,7 @@ type Config struct {
 	MongoDatabase          string
 	MongoAccountCollection string
 	ApiPort                string
+	CurrencyApiBaseUrl     string
 }
 
 func LoadConfig() *Config {
@@ -15,6 +16,7 @@ func LoadConfig() *Config {
 		MongoDatabase:          getEnv("MONGODB_DATABASE"),
 		MongoAccountCollection: getEnv("MONGODB_ACCOUNT_COLLECTION"),
 		ApiPort:                getEnv("API_PORT"),
+		CurrencyApiBaseUrl:     getEnv("CURRENCY_API_BASE_URL"),
 	}
 
 	return cfg

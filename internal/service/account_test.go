@@ -10,21 +10,24 @@ import (
 	"github.com/stretchr/testify/suite"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.uber.org/mock/gomock"
+	mocks2 "svbank.com/go-mong/internal/external/mocks"
 	"svbank.com/go-mong/internal/models"
 	"svbank.com/go-mong/internal/repository/mocks"
 )
 
 type AccountServiceTestSuite struct {
 	suite.Suite
-	mockAccountRepo *mocks.MockAccountRepository
-	accountService  *AccountService
-	ctrl            *gomock.Controller
+	mockAccountRepo    *mocks.MockAccountRepository
+	mockCurrencyClient *mocks2.MockCurrencyClient
+	accountService     *AccountService
+	ctrl               *gomock.Controller
 }
 
 func (suite *AccountServiceTestSuite) SetupTest() {
 	suite.ctrl = gomock.NewController(suite.T())
 	suite.mockAccountRepo = mocks.NewMockAccountRepository(suite.ctrl)
-	suite.accountService = NewAccountService(suite.mockAccountRepo)
+	suite.mockCurrencyClient = mocks2.NewMockCurrencyClient(suite.ctrl)
+	suite.accountService = NewAccountService(suite.mockAccountRepo, suite.mockCurrencyClient)
 }
 
 func (suite *AccountServiceTestSuite) TearDownTest() {
@@ -38,6 +41,7 @@ func TestAccountServiceTestSuite(t *testing.T) {
 func (suite *AccountServiceTestSuite) TestCreateAccount_Success() {
 	req := MockCreateAccountRequest()
 
+	suite.mockCurrencyClient.EXPECT().IsValidCurrency(gomock.Any(), req.Currency).Return(true, nil)
 	suite.mockAccountRepo.EXPECT().GetAccountByAccountNo(gomock.Any(), req.AccountNo).Return(nil, fmt.Errorf("account with number already exists"))
 
 	suite.mockAccountRepo.EXPECT().CreateAccount(gomock.Any(), gomock.Any()).Return(nil)
@@ -63,7 +67,7 @@ func (suite *AccountServiceTestSuite) TestCreateAccount_AccountAlreadyExists() {
 		AccountNo: "ACC001",
 		ID:        primitive.NewObjectID(),
 	}
-
+	suite.mockCurrencyClient.EXPECT().IsValidCurrency(gomock.Any(), req.Currency).Return(true, nil)
 	suite.mockAccountRepo.EXPECT().GetAccountByAccountNo(gomock.Any(), req.AccountNo).Return(&existingAccount, nil)
 
 	resp, err := suite.accountService.CreateAccount(context.Background(), req)
@@ -83,9 +87,9 @@ func MockCreateAccountRequest() *models.CreateAccountRequest {
 	return req
 }
 
-func (suite *AccountServiceTestSuite) TestCreateAccount_Failure() {
+func (suite *AccountServiceTestSuite) TestCreateAccount_DBFailure() {
 	req := MockCreateAccountRequest()
-
+	suite.mockCurrencyClient.EXPECT().IsValidCurrency(gomock.Any(), req.Currency).Return(true, nil)
 	suite.mockAccountRepo.EXPECT().GetAccountByAccountNo(gomock.Any(), req.AccountNo).Return(nil, nil)
 	suite.mockAccountRepo.EXPECT().CreateAccount(gomock.Any(), gomock.Any()).Return(fmt.Errorf("db error"))
 
@@ -93,6 +97,16 @@ func (suite *AccountServiceTestSuite) TestCreateAccount_Failure() {
 	assert.Error(suite.T(), err)
 	assert.Nil(suite.T(), resp)
 	assert.Equal(suite.T(), "failed to create account: db error", err.Error())
+}
+
+func (suite *AccountServiceTestSuite) TestCreateAccount_CurrencyValidationFailure() {
+	req := MockCreateAccountRequest()
+	suite.mockCurrencyClient.EXPECT().IsValidCurrency(gomock.Any(), req.Currency).Return(false, nil)
+
+	resp, err := suite.accountService.CreateAccount(context.Background(), req)
+	assert.Error(suite.T(), err)
+	assert.Nil(suite.T(), resp)
+	assert.Equal(suite.T(), "invalid currency", err.Error())
 }
 
 func (suite *AccountServiceTestSuite) TestGetAccount_Success() {

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.uber.org/mock/gomock"
+	mocks2 "svbank.com/go-mong/internal/external/mocks"
 	"svbank.com/go-mong/internal/models"
 	"svbank.com/go-mong/internal/repository/mocks"
 	"svbank.com/go-mong/internal/service"
@@ -20,16 +21,18 @@ import (
 
 type AccountHandlerTestSuite struct {
 	suite.Suite
-	mockAccountRepo *mocks.MockAccountRepository
-	accountService  *service.AccountService
-	accountHandler  *AccountHandler
-	ctrl            *gomock.Controller
+	mockAccountRepo    *mocks.MockAccountRepository
+	mockCurrencyClient *mocks2.MockCurrencyClient
+	accountService     *service.AccountService
+	accountHandler     *AccountHandler
+	ctrl               *gomock.Controller
 }
 
 func (suite *AccountHandlerTestSuite) SetupTest() {
 	suite.ctrl = gomock.NewController(suite.T())
 	suite.mockAccountRepo = mocks.NewMockAccountRepository(suite.ctrl)
-	suite.accountService = service.NewAccountService(suite.mockAccountRepo)
+	suite.mockCurrencyClient = mocks2.NewMockCurrencyClient(suite.ctrl)
+	suite.accountService = service.NewAccountService(suite.mockAccountRepo, suite.mockCurrencyClient)
 	suite.accountHandler = NewAccountHandler(suite.accountService)
 }
 
@@ -79,6 +82,7 @@ func GetResponseBody(w *httptest.ResponseRecorder, v interface{}) {
 
 func (suite *AccountHandlerTestSuite) TestCreateAccount_Success() {
 	request := MockCreateAccountRequest()
+	suite.mockCurrencyClient.EXPECT().IsValidCurrency(gomock.Any(), request.Currency).Return(true, nil)
 	suite.mockAccountRepo.EXPECT().GetAccountByAccountNo(gomock.Any(), request.AccountNo).Return(nil, fmt.Errorf("account not found"))
 	suite.mockAccountRepo.EXPECT().CreateAccount(gomock.Any(), gomock.Any()).Return(nil)
 
@@ -121,6 +125,8 @@ func (suite *AccountHandlerTestSuite) TestCreateAccount_AccountAlreadyExists() {
 		AccountNo: "ACC001",
 		ID:        primitive.NewObjectID(),
 	}
+
+	suite.mockCurrencyClient.EXPECT().IsValidCurrency(gomock.Any(), request.Currency).Return(true, nil)
 	suite.mockAccountRepo.EXPECT().GetAccountByAccountNo(gomock.Any(), request.AccountNo).Return(existingAccount, nil)
 	httpReq, _ := NewTestRequest(http.MethodPost, "/api/v1/accounts", request)
 	c, w := NewTestContext(httpReq, nil)

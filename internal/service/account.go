@@ -7,22 +7,34 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
+	"svbank.com/go-mong/internal/external"
 	"svbank.com/go-mong/internal/models"
 	"svbank.com/go-mong/internal/repository"
 )
 
 type AccountService struct {
-	repo repository.AccountRepository
+	repo           repository.AccountRepository
+	currencyClient external.CurrencyClient
 }
 
-func NewAccountService(repo repository.AccountRepository) *AccountService {
-	return &AccountService{repo: repo}
+func NewAccountService(repo repository.AccountRepository, currencyClient external.CurrencyClient) *AccountService {
+	return &AccountService{
+		repo:           repo,
+		currencyClient: currencyClient,
+	}
 }
 
 func (s *AccountService) CreateAccount(ctx context.Context, request *models.CreateAccountRequest) (*models.AccountResponse, error) {
 	if request == nil {
 		return nil, errors.New("create request cannot be nil")
 	}
+
+	if ok, err := s.currencyClient.IsValidCurrency(ctx, request.Currency); err != nil {
+		return nil, fmt.Errorf("failed to validate currency: %w", err)
+	} else if !ok {
+		return nil, errors.New("invalid currency")
+	}
+
 	existing, _ := s.repo.GetAccountByAccountNo(ctx, request.AccountNo)
 	if existing != nil {
 		return nil, errors.New("account with number already exists")
